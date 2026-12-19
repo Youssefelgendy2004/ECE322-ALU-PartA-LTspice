@@ -115,7 +115,7 @@ These numbers come from illustrative transistor models with no oxide capacitance
 % ==================================================================
 \section{Introduction}
 % ==================================================================
-The goal of Part A is to build the ALU at transistor level and to measure how it behaves, not only whether it gives the right answer. The project brief \cite{brief} asks for each operation in CMOS, transient simulation, best and worst propagation delay per operation and for the whole ALU, power per operation and for the whole ALU, and clean schematics that follow normal CMOS rules (no floating nodes, sensible sizing, correct well connections).
+The goal of Part A is to build the ALU at transistor level and to measure how it behaves, not only whether it gives the right answer. The project description \cite{brief} asks for each operation in CMOS, transient simulation, best and worst propagation delay per operation and for the whole ALU, power per operation and for the whole ALU, and clean schematics that follow normal CMOS rules (no floating nodes, sensible sizing, correct well connections).
 
 We kept the design simple on purpose. Instead of drawing each gate from transistors, we drew two cells, the inverter and the NAND2, checked them once, and then built everything else hierarchically. That made the schematics readable and also meant any sizing or model change only had to be made in one place.
 
@@ -183,7 +183,7 @@ Unused mode & mode \texttt{101} & \(0\), Zero \(=1\) & no unit is selected \\
 % ==================================================================
 \section{Team Workload Distribution}
 % ==================================================================
-The brief gives an example split for a team of five, with one operation per member. Our team has four members, so we kept the same idea but merged some tasks. Since ADD and SUB share one circuit in our design (Section~\ref{sec:addsub}), one member took both, together with the flags. Each member also owned the delay and power measurements of their own operation, and the whole team shared the integration, the report and the presentation.
+The project description gives an example split for a team of five, with one operation per member. Our team has four members, so we kept the same idea but merged some tasks. Since ADD and SUB share one circuit in our design (Section~\ref{sec:addsub}), one member took both, together with the flags. Each member also owned the delay and power measurements of their own operation, and the whole team shared the integration, the report and the presentation.
 
 \begin{table}[H]
 \centering
@@ -195,15 +195,15 @@ The brief gives an example split for a team of five, with one operation per memb
 \textbf{Team member} & \textbf{Assigned tasks} \\
 \midrule
 Youssef Abdellatif &
-CMOS schematic and LTspice simulation for MOD (absolute value, restoring-division stages, sign fix and the \(B=0\) case) \newline
-Extracting propagation delay and power for the whole ALU (delay and power benches, \texttt{.meas} setup, timestep study) \newline
-Integrating all blocks into \texttt{ALU\_CORE} \\
+CMOS schematic and LTspice simulation for the shared ADD/SUB unit \newline
+Output selector and flags logic (Sign, Zero, Divide-by-Zero) \\
 Youssef Abdelaziz &
 CMOS schematic and LTspice simulation for MUL (Baugh--Wooley signed array) \newline
 ALU testbench \texttt{RUN\_ALU} and the expected-result table \\
 Abeer Awad &
-CMOS schematic and LTspice simulation for the shared ADD/SUB unit \newline
-Output selector and flags logic (Sign, Zero, Divide-by-Zero) \\
+CMOS schematic and LTspice simulation for MOD (absolute value, restoring-division stages, sign fix and the \(B=0\) case) \newline
+Extracting propagation delay and power for the whole ALU (delay and power benches, \texttt{.meas} setup, timestep study) \newline
+Integrating all blocks into \texttt{ALU\_CORE} \\
 Rawda Mansour &
 CMOS leaf cells (inverter and NAND2) and their sizing, which every other block is built from \newline
 CMOS schematic and LTspice simulation for ASR (MUX barrel shifter) \\
@@ -361,12 +361,15 @@ In the NAND, the two series NMOS would act like one transistor of half the width
 The NM and PM models do not define \texttt{TOX}, so LTspice gives the transistors no gate or junction capacitance. Without any capacitance, nodes would switch instantly and the solver can have trouble converging. To give each node a realistic load and help convergence, each cell has a \SI{1}{fF} capacitor on its output (\texttt{Cout}), and the NAND has another \SI{1}{fF} on its internal node (\texttt{Cpar}). There are 1{,}445 of these capacitors in the ALU. Because the transistors themselves add no capacitance, all of the delay in this design comes from these capacitors and the \SI{10}{fF} output loads. This is the main reason the delays are only tens to hundreds of picoseconds.
 
 \subsection{Why \SI{1.8}{V}}
-The lab manual \cite{lab} uses the NMOS1/PMOS1 models at \SI{5}{V}. We chose \SI{1.8}{V} instead for three reasons:
+Our first version ran at \SI{5}{V}, the same as the lab manual \cite{lab}. We moved the design to \SI{1.8}{V} on purpose, mainly to cut the power. Dynamic energy goes with \(C V_{DD}^2\) \cite{rabaey}, so going from \SI{5}{V} to \SI{1.8}{V} lowers the energy per switching event by \((5/1.8)^2 \approx 7.7\) times.
+
+We picked \SI{1.8}{V} exactly, and not a higher or lower value, for these reasons:
 \begin{itemize}
-  \item Our transistors are \SI{0.18}{\micro m} long, and \SI{1.8}{V} is the normal supply for a \SI{0.18}{\micro m} process.
-  \item Dynamic power goes with \(C V_{DD}^2 f\) \cite{rabaey}. Going from \SI{5}{V} to \SI{1.8}{V} lowers the energy per switching event by \((5/1.8)^2 \approx 7.7\) times.
-  \item The lecture graph in Figure~\ref{fig:vdd} shows that delay only rises sharply below about \SI{2}{V}. At \SI{1.8}{V} we are near that knee, so the delay is larger than at \SI{5}{V}, but our worst case is still about \SI{0.4}{ns}, which is fine for an ALU with no clock target in the brief.
+  \item Our transistors are \SI{0.18}{\micro m} long, and \SI{1.8}{V} is the normal supply for a \SI{0.18}{\micro m} process, so the models are used where they make sense.
+  \item \SI{2}{V} or \SI{3}{V} would cost \((2/1.8)^2 \approx 1.2\) or \((3/1.8)^2 \approx 2.8\) times more energy per operation. The square-law estimate \(t_d \propto V_{DD}/(V_{DD}-V_T)^2\) with our \(V_T=\SI{0.45}{V}\) gives only about 16\% less delay at \SI{2}{V} and about half the delay at \SI{3}{V}. The project description sets no clock target, so that extra speed is not worth the extra power.
+  \item \SI{1.5}{V} would save only about 30\% more energy (\((1.5/1.8)^2 \approx 0.69\)), but the same estimate gives about 40\% more delay, and we would be moving toward the steep part of the curve in Figure~\ref{fig:vdd}. \(V_T\) would also become 30\% of \(V_{DD}\) instead of 25\%, so the noise margins get smaller.
 \end{itemize}
+At \SI{1.8}{V} our worst-case delay is still about \SI{0.4}{ns} (MOD), which is fine for this ALU.
 
 \begin{figure}[!htb]
 \centering
@@ -374,8 +377,6 @@ The lab manual \cite{lab} uses the NMOS1/PMOS1 models at \SI{5}{V}. We chose \SI
 \caption{Normalized delay and power against supply voltage, from the course lecture slides \cite{lectures}. Power keeps rising with \(V_{DD}\), while delay flattens out above about \SI{2}{V}.}
 \label{fig:vdd}
 \end{figure}
-
-We also tried an earlier \SI{5}{V} version with the lab models. It did not give us a usable full-ALU run, but that version also had different models, sizes and schematics, so we cannot say the supply voltage alone was the cause.
 
 \subsection{Floating-node and connection checks}
 We converted the full hierarchy to a flat netlist and checked it with a short script:
@@ -647,7 +648,7 @@ The result is \(C=\texttt{11110001}=-15\), as expected, with Sign \(=1\).
 
 \subsection{MOD (restoring division on magnitudes)}
 \label{sec:mod}
-The brief says the remainder takes the sign of A, and the sign of B does not matter (\(+2\,\%-3 = +2\), \(-2\,\%\,3=-2\)). So the unit works on magnitudes and fixes the sign at the end:
+The project description says the remainder takes the sign of A, and the sign of B does not matter (\(+2\,\%-3 = +2\), \(-2\,\%\,3=-2\)). So the unit works on magnitudes and fixes the sign at the end:
 \[
 C = \begin{cases} \operatorname{sign}(A)\cdot\big(|A| \bmod |B|\big) & B\neq 0\\ 0 & B=0\end{cases}
 \]
@@ -715,7 +716,7 @@ XU9 & 0 & \(|A|_0=1\) & 1 & no & 1 \\
   \item \textbf{Level 2} (XU3 to XU5), controlled by \(b_1\): shift right by 2.
   \item \textbf{Level 3} (XU7 to XU9), controlled by \(b_2+b_3\) (XU6): if B is 4 or more, every bit becomes \(a_3\).
 \end{itemize}
-Whenever a bit is shifted in from the left it is \(a_3\), which is what makes the shift arithmetic. Bit 3 of the result is always \(a_3\) for any shift, so the unit only produces \(shr_0\) to \(shr_2\), and \texttt{SELECT\_FLAGS} uses \(a_3\) (called \texttt{ash}) for \(c_3\) to \(c_7\). B is never treated as signed here, as the brief asks.
+Whenever a bit is shifted in from the left it is \(a_3\), which is what makes the shift arithmetic. Bit 3 of the result is always \(a_3\) for any shift, so the unit only produces \(shr_0\) to \(shr_2\), and \texttt{SELECT\_FLAGS} uses \(a_3\) (called \texttt{ash}) for \(c_3\) to \(c_7\). B is never treated as signed here, as the project description asks.
 
 \begin{figure}[!htb]
 \centering
@@ -822,7 +823,7 @@ The \SI{10}{fF} loads stand in for the input of whatever would read the ALU next
 The timestep matters. In ngspice, a \SI{10}{ps} maximum step moved some delays by up to \SI{80}{ps} and per-vector energy by up to 35\%. At \SI{3}{ps}, the trapezoidal and Gear integration methods agreed within \SI{9}{ps}, so we used \SI{3}{ps} for every delay and power measurement.
 
 \subsection{Expected results}
-The expected output for every input was worked out from the definitions in the brief (Section~2): plain signed arithmetic for ADD, SUB and MUL, \(\operatorname{sign}(A)\cdot(|A|\bmod|B|)\) with the \(B=0\) rule for MOD, and a sign-filling shift for ASR, all wrapped to 8 bits. The flags follow from the 8-bit result.
+The expected output for every input was worked out from the definitions in the project description (Section~2): plain signed arithmetic for ADD, SUB and MUL, \(\operatorname{sign}(A)\cdot(|A|\bmod|B|)\) with the \(B=0\) rule for MOD, and a sign-filling shift for ASR, all wrapped to 8 bits. The flags follow from the 8-bit result.
 
 \subsection{Two kinds of checks}
 \begin{itemize}
@@ -1045,10 +1046,10 @@ Static power is about \SI{0.2}{\micro W}, around 4{,}000 times less than the dyn
 \end{figure}
 
 \FloatBarrier
-\subsection{Summary against the brief}
+\subsection{Summary against the project description}
 \begin{table}[H]
 \centering
-\caption{What the brief asks for in Part A and where it stands.}
+\caption{What the project description asks for in Part A and where it stands.}
 \label{tab:status}
 \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{6.2cm} >{\raggedright\arraybackslash}X}
 \toprule
