@@ -1,0 +1,1203 @@
+\documentclass[11pt,a4paper]{article}
+
+% ------------------------------------------------------------------
+% Packages
+% ------------------------------------------------------------------
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{amsmath,amssymb}
+\usepackage{siunitx}
+\usepackage[table]{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit}
+\usepackage{dirtree}
+\renewcommand*{\DTstylecomment}{\rmfamily}
+\renewcommand*{\DTstyle}{\rmfamily}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{microtype}
+\usepackage[section]{placeins}
+\usepackage[hidelinks]{hyperref}
+
+\sisetup{detect-all, group-minimum-digits=4}
+\captionsetup{font=small,labelfont=bf,width=0.95\textwidth}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{4pt}
+\renewcommand{\arraystretch}{1.15}
+
+\definecolor{nuBlue}{HTML}{1F3A68}
+\definecolor{tbcRed}{HTML}{C0392B}
+\definecolor{rowGray}{HTML}{F2F4F7}
+\titleformat{\section}{\Large\bfseries\color{nuBlue}}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\large\bfseries\color{nuBlue}}{\thesubsection}{0.7em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small ECE322 Project, Part A}
+\fancyhead[R]{\small 4-bit Signed CMOS ALU}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% placeholder for information we do not have yet
+\newcommand{\tbc}[1]{\textcolor{tbcRed}{\textbf{[#1]}}}
+\newcommand{\inst}[1]{\texttt{#1}}
+\newcommand{\xor}{\oplus}
+\newcommand{\figdir}{figures}
+
+\begin{document}
+
+% ------------------------------------------------------------------
+% Title page
+% ------------------------------------------------------------------
+\begin{titlepage}
+\centering
+\vspace*{1.2cm}
+{\large Nile University\par}
+{\large School of Engineering and Applied Sciences\par}
+\vspace{1.4cm}
+{\Large\bfseries ECE322: Electronic Circuits\par}
+\vspace{0.6cm}
+\rule{\textwidth}{1pt}\par\vspace{0.4cm}
+{\huge\bfseries\color{nuBlue} Design of a 4-bit Signed\\[4pt] Five-Operation ALU\par}
+\vspace{0.3cm}
+{\Large Part A: CMOS Transistor-Level Design in LTspice\par}
+\vspace{0.3cm}
+\rule{\textwidth}{1pt}\par
+\vspace{1.3cm}
+
+{\large\bfseries Team Members\par}
+\vspace{0.3cm}
+\begin{tabular}{l l}
+\toprule
+\textbf{Name} & \textbf{ID} \\
+\midrule
+Youssef Abdellatif & 241001721 \\
+Rawda Mansour      & 241001820 \\
+Youssef Abdelaziz  & 241002077 \\
+Abeer Awad         & 241002116 \\
+\bottomrule
+\end{tabular}
+
+\vspace{1.0cm}
+{\large\bfseries Instructors\par}
+\vspace{0.2cm}
+Prof.\ Ahmed Madian \quad\textbullet\quad Prof.\ Lobna A.\ Said\par
+Eng.\ Sara Abdelnasser \quad\textbullet\quad Eng.\ Yahia Mahmoud\par
+\vspace{0.6cm}
+Team number: \tbc{Team no.} \qquad Section: \tbc{Section}\par
+\vspace{0.4cm}
+Project files: \url{https://github.com/Youssefelgendy2004/ECE322-ALU-PartA-LTspice}\par
+\vfill
+{\large December 2026\par}
+\end{titlepage}
+
+% ------------------------------------------------------------------
+\begin{abstract}
+\noindent
+In this part of the project we designed an arithmetic logic unit that takes two 4-bit signed numbers and gives an 8-bit signed result, together with Sign, Zero and Divide-by-Zero flags. It supports addition, subtraction, multiplication, modulus and arithmetic shift right, selected by a 3-bit mode input. The whole circuit is static CMOS built from only two transistor-level cells, an inverter and a two-input NAND, so every larger gate (AND, OR, XOR, MUX) and every block above them is made of these two. The final netlist has 2{,}890 MOSFETs and runs from a \SI{1.8}{V} supply with simple level-1 models.
+
+We verified the design in three ways. A gate-level evaluation of the extracted netlist gave the correct result for all 2{,}048 combinations of mode, A and B. A 13-vector transient run in LTspice matched the expected result on every vector, including the edge cases (\(-8\) operands, \(B=0\) in MOD, shifts of four or more). Separate delay and power benches gave a worst-case delay of \SI{398.4}{ps} (MOD), a best case of \SI{37.3}{ps} for the whole ALU, and an average power of about \SI{893}{\micro W} (\SI{1.34}{pJ} per operation) when a new input arrives every \SI{1.5}{ns}.
+
+These numbers come from illustrative transistor models with no oxide capacitance, so they show the relative behaviour of the operations more than the speed of a real chip. The best and worst cases are the extremes of the transitions we tested, not a proven global bound.
+\end{abstract}
+
+\thispagestyle{fancy}
+\tableofcontents
+\newpage
+
+% ==================================================================
+\section{Introduction}
+% ==================================================================
+The goal of Part A is to build the ALU at transistor level and to measure how it behaves, not only whether it gives the right answer. The project brief \cite{brief} asks for each operation in CMOS, transient simulation, best and worst propagation delay per operation and for the whole ALU, power per operation and for the whole ALU, and clean schematics that follow normal CMOS rules (no floating nodes, sensible sizing, correct well connections).
+
+We kept the design simple on purpose. Instead of drawing each gate from transistors, we drew two cells, the inverter and the NAND2, checked them once, and then built everything else hierarchically. That made the schematics readable and also meant any sizing or model change only had to be made in one place.
+
+The report is ordered the way the design was built: the specification first, then the architecture, the CMOS cells and the gates made from them, the five operations and the output selector, and finally the simulation method, the results and their limits.
+
+% ==================================================================
+\section{Requirements and Specifications}
+% ==================================================================
+
+\subsection{Operands and encoding}
+\begin{itemize}
+  \item \textbf{A} and \textbf{B} are 4-bit numbers in two's complement, so each one is in the range \(-8\) to \(+7\). The only exception is ASR, where B is read as an \emph{unsigned} shift amount from 0 to 15.
+  \item \textbf{C} is the 8-bit signed result, \(c_7\) to \(c_0\). Every result is sign-extended to 8 bits.
+  \item \textbf{Mode} is 3 bits, \(m_2m_1m_0\).
+  \item Logic levels are \SI{0}{V} for 0 and \(V_{DD}=\SI{1.8}{V}\) for 1. The switching threshold used for all measurements is \(V_{DD}/2=\SI{0.9}{V}\).
+\end{itemize}
+
+\subsection{Mode table}
+\begin{table}[H]
+\centering
+\caption{Mode codes and what the ALU returns for each.}
+\label{tab:modes}
+\begin{tabular}{c c l l}
+\toprule
+\(m_2m_1m_0\) & Operation & Result \(C\) & Width before extension \\
+\midrule
+000 & ADD & \(A+B\) & 5 bits \\
+001 & SUB & \(A-B\) & 5 bits \\
+010 & MUL & \(A\times B\) & 8 bits \\
+011 & MOD & \(A \,\%\, B\), sign of \(A\) & 4 bits \\
+100 & ASR & \(A \ggg B\), \(B\) unsigned & 4 bits \\
+101--111 & unused & \(C=0\) (so Zero \(=1\)) & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Flags}
+\begin{itemize}
+  \item \textbf{Sign} is \(c_7\), the MSB of the 8-bit result.
+  \item \textbf{Zero} is 1 only when all eight result bits are 0.
+  \item \textbf{DivZ} is 1 only in MOD mode with \(B=0\). In that case the result is forced to 0, which also makes Zero equal to 1.
+\end{itemize}
+
+\subsection{Edge cases we designed for}
+\begin{table}[H]
+\centering
+\caption{Edge cases and the expected output for each one.}
+\label{tab:edge}
+\begin{tabular}{l l l l}
+\toprule
+Case & Example & Expected \(C\) & Why it matters \\
+\midrule
+Largest negative sum & \(-8+(-8)\) & \(-16\) = \texttt{11110000} & needs the 5th adder bit \\
+Largest positive difference & \(7-(-8)\) & \(15\) = \texttt{00001111} & would overflow 4 bits \\
+Largest product & \((-8)\times(-8)\) & \(64\) = \texttt{01000000} & only positive use of \(a_3b_3\) \\
+MOD by negative & \(-8 \,\%\, (-8)\) & \(0\) & \(|B|=8\) must be handled \\
+MOD sign rule & \(-8 \,\%\, 3\) & \(-2\) & sign follows A, not B \\
+Divide by zero & \(5 \,\%\, 0\) & \(0\), DivZ \(=1\) & forbidden case \\
+Shift of 4 or more & \(7 \ggg 4\), \(-8\ggg 15\) & \(0\), \(-1\) & all bits become \(a_3\) \\
+Unused mode & mode \texttt{101} & \(0\), Zero \(=1\) & no unit is selected \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ==================================================================
+\section{Team Workload Distribution}
+% ==================================================================
+The brief gives an example split for a team of five, with one operation per member. Our team has four members, so we kept the same idea but merged some tasks. Since ADD and SUB share one circuit in our design (Section~\ref{sec:addsub}), one member took both, together with the flags. Each member also owned the delay and power measurements of their own operation, and the whole team shared the integration, the report and the presentation.
+
+\begin{table}[H]
+\centering
+\caption{Part A workload distribution.}
+\label{tab:work}
+\rowcolors{2}{rowGray}{white}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Team member} & \textbf{Assigned tasks} \\
+\midrule
+Youssef Abdellatif &
+CMOS schematic and LTspice simulation for MOD (absolute value, restoring-division stages, sign fix and the \(B=0\) case) \newline
+Extracting propagation delay and power for the whole ALU (delay and power benches, \texttt{.meas} setup, timestep study) \newline
+Integrating all blocks into \texttt{ALU\_CORE} \\
+Youssef Abdelaziz &
+CMOS schematic and LTspice simulation for MUL (Baugh--Wooley signed array) \newline
+ALU testbench \texttt{RUN\_ALU} and the expected-result table \\
+Abeer Awad &
+CMOS schematic and LTspice simulation for the shared ADD/SUB unit \newline
+Output selector and flags logic (Sign, Zero, Divide-by-Zero) \\
+Rawda Mansour &
+CMOS leaf cells (inverter and NAND2) and their sizing, which every other block is built from \newline
+CMOS schematic and LTspice simulation for ASR (MUX barrel shifter) \\
+\midrule
+\textbf{Shared} & Integration checks, Part A report and presentation \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ==================================================================
+\section{Overall Architecture}
+% ==================================================================
+
+\subsection{Hierarchy}
+The ALU is one hierarchical sheet, \texttt{ALU\_CORE}, placed in the testbench \texttt{RUN\_ALU}. Inside it, four arithmetic units work in parallel on the same A and B, and a fifth block, \texttt{SELECT\_FLAGS}, picks the result that matches the mode and builds the flags. Every block below is an \texttt{.asc} schematic with its own \texttt{.asy} symbol, so any instance can be opened with right-click, \emph{Open Schematic}.
+
+\begin{figure}[!htb]
+\centering
+\begin{minipage}{0.92\textwidth}
+\small\dirtree{%
+.1 RUN\_ALU \quad (testbench: sources, \SI{10}{fF} loads, \texttt{.tran}).
+.2 ALU\_CORE.
+.3 XU0 ADD\_SUB: 5 G\_XOR, 5 FULL\_ADDER.
+.3 XU1 MULTIPLIER: 10 G\_AND, 6 NAND, 3 HALF\_ADDER, 9 FULL\_ADDER, 1 INV.
+.3 XU2 REMAINDER: 3 NEGATE\_IF, 4 DIV\_STAGE, 4 INV, 3 G\_OR, 4 G\_AND.
+.3 XU3 ARITH\_SHIFT: 9 G\_MUX, 1 G\_OR.
+.3 XU4 SELECT\_FLAGS: decoder, 8 AND--OR slices, Zero and DivZ logic.
+.2 Leaf cells: ece\_inv (2 MOSFETs) and ece\_nand (4 MOSFETs).
+}
+\end{minipage}
+\caption{Design hierarchy. The gate blocks G\_AND, G\_OR, G\_XOR and G\_MUX, and the adders, sit between the leaf cells and the units.}
+\label{fig:hier}
+\end{figure}
+
+\subsection{Block diagram and data flow}
+Figure~\ref{fig:block} is drawn from the actual connections in \texttt{ALU\_CORE.asc}. All four units see every change of A and B, whatever the mode. The mode only decides which result reaches the output. This keeps the selector simple, but it also means every unit switches on every input change, which shows up in the power results.
+
+\begin{figure}[!htb]
+\centering
+\begin{tikzpicture}[
+  >=Stealth,
+  unit/.style={draw, rounded corners=2pt, fill=nuBlue!8, minimum width=3.9cm, minimum height=1.05cm, align=center, font=\small},
+  sel/.style={draw, rounded corners=2pt, fill=orange!12, minimum width=3.0cm, minimum height=6.4cm, align=center, font=\small},
+  lab/.style={font=\scriptsize, fill=white, inner sep=1pt}
+]
+\node[unit] (as)  at (0,  2.4) {\textbf{XU0 ADD\_SUB}\\ 5-bit add/sub};
+\node[unit] (mul) at (0,  0.8) {\textbf{XU1 MULTIPLIER}\\ Baugh--Wooley 4\(\times\)4};
+\node[unit] (mod) at (0, -0.8) {\textbf{XU2 REMAINDER}\\ restoring division};
+\node[unit] (asr) at (0, -2.4) {\textbf{XU3 ARITH\_SHIFT}\\ 3-level MUX shifter};
+\node[sel]  (sf)  at (6.9, 0) {\textbf{XU4}\\\textbf{SELECT\_FLAGS}\\[6pt] mode decoder\\[2pt] 8 AND--OR\\ slices\\[2pt] sign extension\\[2pt] Zero OR-chain\\[2pt] gated DivZ};
+
+\node[font=\small, align=center] (A) at (-4.3, 1.4) {\(A[3{:}0]\)};
+\node[font=\small, align=center] (B) at (-4.3, -1.4) {\(B[3{:}0]\)};
+\coordinate (bus) at (-2.6, 0);
+\draw[very thick, nuBlue] (-2.6, 2.4) -- (-2.6, -2.4);
+\draw[->, thick] (A) -| (-2.6, 1.4);
+\draw[->, thick] (B) -| (-2.6, -1.4);
+\foreach \u in {as, mul, mod, asr} { \draw[->, thick] (-2.6, 0 |- \u) -- (\u.west); }
+
+\node[font=\small] (M) at (-4.3, 3.6) {\(m[2{:}0]\)};
+\draw[->, thick] (M) -- (6.9, 3.6) -- (sf.north);
+\draw[->] (-1.0, 3.6) -- node[lab, right]{\(m_0\) = sub} (-1.0, 2.93);
+
+\draw[->, thick] (as.east)  -- node[lab, above]{ar[4:0]} (sf.west |- as);
+\draw[->, thick] (mul.east) -- node[lab, above]{mul[7:0]} (sf.west |- mul);
+\draw[->, thick] (mod.east) -- node[lab, above]{mod[3:0]} (sf.west |- mod);
+\draw[->, thick] (asr.east) -- node[lab, above, xshift=4pt]{shr[2:0], \(a_3\)} (sf.west |- asr);
+\draw[->, thick] (-2.6, -3.5) -- node[lab, below]{\(b_0..b_3\) (for DivZ)} (6.9, -3.5) -- (sf.south);
+\draw[-, thick] (-2.6, -2.4) -- (-2.6, -3.5);
+
+\draw[->, thick] (sf.east |- 0,1.2) -- ++(1.4,0) node[right, font=\small]{\(C[7{:}0]\)};
+\draw[->, thick] (sf.east |- 0,0.2) -- ++(1.4,0) node[right, font=\small]{Sign};
+\draw[->, thick] (sf.east |- 0,-0.8) -- ++(1.4,0) node[right, font=\small]{Zero};
+\draw[->, thick] (sf.east |- 0,-1.8) -- ++(1.4,0) node[right, font=\small]{DivZ};
+\end{tikzpicture}
+\caption{Block diagram of \texttt{ALU\_CORE}. The four units run in parallel; \texttt{SELECT\_FLAGS} chooses one result using the mode and produces the flags.}
+\label{fig:block}
+\end{figure}
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{\figdir/SCH_ALU_CORE.jpg}
+\caption{\texttt{ALU\_CORE} schematic in LTspice: the four units (XU0 to XU3) and \texttt{SELECT\_FLAGS} (XU4).}
+\label{fig:sch_core}
+\end{figure}
+
+\subsection{Shared add/subtract hardware}
+ADD and SUB do not have separate circuits. Both use \texttt{ADD\_SUB}, and the subtract control is simply \(m_0\), the only bit that differs between mode \texttt{000} and \texttt{001}. So the selector treats the two modes as one {\textquotedblleft}add/sub'' source (Section~\ref{sec:addsub}).
+
+\subsection{Size of each block}
+\begin{table}[H]
+\centering
+\caption{Cell and transistor count per block, counted from the netlist.}
+\label{tab:size}
+\begin{tabular}{l r r r}
+\toprule
+Block & INV cells & NAND2 cells & MOSFETs \\
+\midrule
+ADD\_SUB (XU0)      & 0   & 75  & 300 \\
+MULTIPLIER (XU1)    & 14  & 130 & 548 \\
+REMAINDER (XU2)     & 56  & 316 & 1{,}376 \\
+ARITH\_SHIFT (XU3)  & 11  & 28  & 134 \\
+SELECT\_FLAGS (XU4) & 116 & 75  & 532 \\
+\midrule
+\textbf{ALU\_CORE}  & \textbf{197} & \textbf{624} & \textbf{2{,}890} \\
+\bottomrule
+\end{tabular}
+\end{table}
+MOD is almost half of the whole ALU. It needs two absolute-value circuits, four subtract-and-choose stages and a final negation, so it is both the biggest and, as we will see, the slowest unit.
+
+% ==================================================================
+\section{CMOS Implementation}
+% ==================================================================
+
+\subsection{Cell library and supply}
+Both leaf cells read their parameters from one file, \texttt{alu\_cells.lib}:
+\begin{verbatim}
+.param VDDVAL=1.8 LCH=0.18u WN=0.5u WP=1u
+.model NM NMOS (LEVEL=1 VTO=0.45  KP=200u LAMBDA=0.04)
+.model PM PMOS (LEVEL=1 VTO=-0.45 KP=100u LAMBDA=0.04)
+\end{verbatim}
+The models are simple Shichman--Hodges (level 1) models. They are meant to be illustrative and are not from a real foundry process. The channel length is \SI{0.18}{\micro m} for every transistor.
+
+\subsection{Inverter (\texttt{ece\_inv})}
+The inverter is one PMOS (MP1) from \(v_p\) to the output and one NMOS (MN1) from the output to \(v_n\). When \(a=0\) the PMOS is on and pulls \(y\) up; when \(a=1\) the NMOS is on and pulls \(y\) down. Only one of them conducts in steady state, so there is no static current path.
+\[ y = \overline{a} \]
+
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}{0.42\textwidth}\centering
+\includegraphics[width=\textwidth]{\figdir/SCH_ece_inv.jpg}
+\caption{Inverter: MP1 (PM, \(W=\SI{1}{\micro m}\)) and MN1 (NM, \(W=\SI{0.5}{\micro m}\)).}
+\end{subfigure}\hfill
+\begin{subfigure}{0.54\textwidth}\centering
+\includegraphics[width=\textwidth]{\figdir/SCH_ece_nand.jpg}
+\caption{NAND2: parallel PMOS pull-up, series NMOS pull-down with internal node \texttt{ns}.}
+\end{subfigure}
+\caption{The two transistor-level leaf cells. Every other gate in the ALU is built from these.}
+\label{fig:cells}
+\end{figure}
+
+\subsection{Two-input NAND (\texttt{ece\_nand})}
+The pull-up network is two PMOS in parallel (MP1, MP2), so the output goes high if \emph{either} input is low. The pull-down network is two NMOS in series (MN1 on top, MN2 at the bottom, joined at node \texttt{ns}), so the output goes low only when \emph{both} inputs are high. The two networks are duals of each other, which is what makes it a proper static CMOS gate.
+\[ y = \overline{a\cdot b} \]
+
+\subsection{Bulk (well) connections}
+Every PMOS has its bulk tied to \(v_p\) and every NMOS has its bulk tied to \(v_n\). This keeps all source/drain-to-bulk junctions reverse biased. In the NAND, the upper NMOS (MN1) has its source at \texttt{ns}, not at ground, so in a real process it would see the body effect and switch a little slower. Our NM model does not set \texttt{GAMMA}, so this effect is not simulated. The \(v_p\)/\(v_n\) pins are brought out on every symbol and connected to VDD and ground at the top level.
+
+\subsection{Sizing}
+The NMOS model has twice the transconductance of the PMOS (\(K_P = \SI{200}{\micro A/V^2}\) against \SI{100}{\micro A/V^2}), so the PMOS is drawn twice as wide (\(W_p = 2W_n = \SI{1}{\micro m}\)) to give roughly equal pull-up and pull-down strength in the inverter.
+
+In the NAND, the two series NMOS would act like one transistor of half the width, so they are each drawn at \(2W_n = \SI{1}{\micro m}\). That way the worst-case pull-down matches the inverter's. The worst-case pull-up is a single PMOS of width \(W_p\), which also matches the inverter. The aim was a symmetric rise and fall delay, but we should be clear that we \emph{designed} for it and did not separately measure \(t_{pLH}\) against \(t_{pHL}\) for the cells. The level-1 model also ignores velocity saturation and mobility degradation, so in a real 0.18-\(\mu\)m process this simple 2:1 rule would not give exactly equal delays.
+
+\subsection{Added capacitances}
+The NM and PM models do not define \texttt{TOX}, so LTspice gives the transistors no gate or junction capacitance. Without any capacitance, nodes would switch instantly and the solver can have trouble converging. To give each node a realistic load and help convergence, each cell has a \SI{1}{fF} capacitor on its output (\texttt{Cout}), and the NAND has another \SI{1}{fF} on its internal node (\texttt{Cpar}). There are 1{,}445 of these capacitors in the ALU. Because the transistors themselves add no capacitance, all of the delay in this design comes from these capacitors and the \SI{10}{fF} output loads. This is the main reason the delays are only tens to hundreds of picoseconds.
+
+\subsection{Why \SI{1.8}{V}}
+The lab manual \cite{lab} uses the NMOS1/PMOS1 models at \SI{5}{V}. We chose \SI{1.8}{V} instead for three reasons:
+\begin{itemize}
+  \item Our transistors are \SI{0.18}{\micro m} long, and \SI{1.8}{V} is the normal supply for a \SI{0.18}{\micro m} process.
+  \item Dynamic power goes with \(C V_{DD}^2 f\) \cite{rabaey}. Going from \SI{5}{V} to \SI{1.8}{V} lowers the energy per switching event by \((5/1.8)^2 \approx 7.7\) times.
+  \item The lecture graph in Figure~\ref{fig:vdd} shows that delay only rises sharply below about \SI{2}{V}. At \SI{1.8}{V} we are near that knee, so the delay is larger than at \SI{5}{V}, but our worst case is still about \SI{0.4}{ns}, which is fine for an ALU with no clock target in the brief.
+\end{itemize}
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.62\textwidth]{\figdir/VDD_delay_power_tradeoff_lecture.jpg}
+\caption{Normalized delay and power against supply voltage, from the course lecture slides \cite{lectures}. Power keeps rising with \(V_{DD}\), while delay flattens out above about \SI{2}{V}.}
+\label{fig:vdd}
+\end{figure}
+
+We also tried an earlier \SI{5}{V} version with the lab models. It did not give us a usable full-ALU run, but that version also had different models, sizes and schematics, so we cannot say the supply voltage alone was the cause.
+
+\subsection{Floating-node and connection checks}
+We converted the full hierarchy to a flat netlist and checked it with a short script:
+\begin{itemize}
+  \item every gate input is driven by either a gate output, a primary input, VDD or ground (no floating inputs);
+  \item no net has more than one driver (no fights between outputs);
+  \item the only output that is driven but not used is the final carry of \texttt{ADD\_SUB} (\texttt{n9\_1}). That is expected, because the 5-bit sign-extended sum already holds the full result.
+\end{itemize}
+Constant inputs are tied straight to VDD or ground, for example the \(+1\) carry-in of each \texttt{DIV\_STAGE} and the zero remainder going into the first stage.
+
+% ==================================================================
+\section{Gate-Level Building Blocks}
+% ==================================================================
+All the gates below are made from the inverter and NAND2 only. Using one basic gate type everywhere kept the schematics uniform and made it easy to count transistors.
+
+\begin{table}[H]
+\centering
+\caption{Gate blocks, how each one is built and its output equation.}
+\label{tab:gates}
+\small
+\begin{tabular}{l l l c}
+\toprule
+Block & Built from & Output equation & MOSFETs \\
+\midrule
+INV (\texttt{ece\_inv})   & 1 PMOS + 1 NMOS & \(y=\overline{a}\) & 2 \\
+NAND2 (\texttt{ece\_nand}) & 2 PMOS + 2 NMOS & \(y=\overline{ab}\) & 4 \\
+G\_AND & NAND2 + INV & \(y=ab\) & 6 \\
+G\_OR  & 2 INV + NAND2 & \(y=a+b=\overline{\overline{a}\,\overline{b}}\) & 8 \\
+G\_XOR & 4 NAND2 (3 levels) & \(y=\overline{a}b+a\overline{b}\) & 16 \\
+G\_MUX & INV + 3 NAND2 & \(y=d_1 s+d_0\overline{s}\) & 14 \\
+HALF\_ADDER & G\_XOR + G\_AND & \(s=a\xor b,\; c=ab\) & 22 \\
+FULL\_ADDER & 2 G\_XOR + 3 NAND2 & \(s=a\xor b\xor c_{in},\; c_{out}=ab+c_{in}(a\xor b)\) & 44 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{AND and OR}
+G\_AND is a NAND followed by an inverter (\(\overline{\overline{ab}}=ab\)). G\_OR uses De Morgan: invert both inputs and feed them to a NAND, since \(\overline{\overline{a}\cdot\overline{b}} = a+b\).
+
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}{0.49\textwidth}\centering
+\includegraphics[width=\textwidth]{\figdir/SCH_G_AND.jpg}\caption{G\_AND}
+\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\centering
+\includegraphics[width=\textwidth]{\figdir/SCH_G_OR.jpg}\caption{G\_OR}
+\end{subfigure}
+\caption{AND and OR gate schematics.}
+\end{figure}
+
+\subsection{XOR}
+The XOR uses the classic four-NAND layout. The first NAND makes \(n0\_0=\overline{ab}\). The next two each combine one input with that node, and the last NAND merges them:
+\[
+n1\_0=\overline{a\cdot n0\_0},\qquad n2\_0=\overline{b\cdot n0\_0},\qquad y=\overline{n1\_0\cdot n2\_0}=\overline{a}b+a\overline{b}.
+\]
+
+\begin{table}[H]
+\centering
+\caption{XOR truth table with the internal nodes.}
+\begin{tabular}{cc|ccc|c}
+\toprule
+\(a\) & \(b\) & \(n0\_0\) & \(n1\_0\) & \(n2\_0\) & \(y\) \\
+\midrule
+0 & 0 & 1 & 1 & 1 & 0 \\
+0 & 1 & 1 & 1 & 0 & 1 \\
+1 & 0 & 1 & 0 & 1 & 1 \\
+1 & 1 & 0 & 1 & 1 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{2:1 multiplexer}
+\(s\) is inverted by XU0. XU1 passes \(d_0\) when \(s=0\), XU2 passes \(d_1\) when \(s=1\), and XU3 combines them:
+\[ y=\overline{\overline{d_0\overline{s}}\cdot\overline{d_1 s}} = d_1 s + d_0\overline{s}. \]
+
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}{0.49\textwidth}\centering
+\includegraphics[width=\textwidth]{\figdir/SCH_G_XOR.jpg}\caption{G\_XOR}
+\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\centering
+\includegraphics[width=\textwidth]{\figdir/SCH_G_MUX.jpg}\caption{G\_MUX}
+\end{subfigure}
+\caption{XOR and MUX schematics.}
+\end{figure}
+
+\subsection{Half adder}
+The half adder is just an XOR for the sum and an AND for the carry: \(s=a\xor b\), \(c=ab\). It is used in the multiplier wherever a column only has two bits to add.
+
+\subsection{Full adder and the NAND carry}
+\label{sec:fa}
+The sum is two XORs in a row: \(n0\_0 = a\xor b\) (XU0), then \(s = n0\_0\xor c_{in}\) (XU1). The carry could be built the textbook way, with two ANDs and an OR:
+\[ c_{out} = ab + c_{in}(a\xor b). \]
+We used three NANDs instead (XU2, XU3, XU4). By De Morgan, an OR of two products is the NAND of their NANDs:
+\[
+c_{out} = ab + c_{in}(a\xor b) = \overline{\overline{ab + c_{in}(a\xor b)}} = \overline{\,\overline{ab}\cdot\overline{c_{in}(a\xor b)}\,}.
+\]
+So XU2 gives \(n2\_0=\overline{ab}\), XU3 gives \(n3\_0=\overline{c_{in}\,(a\xor b)}\) using the XOR output that already exists, and XU4 gives \(c_{out}=\overline{n2\_0\cdot n3\_0}\). Table~\ref{tab:fa} checks that both versions agree on all eight rows.
+
+\begin{table}[H]
+\centering
+\caption{Full-adder carry: AND--OR form against the 3-NAND form.}
+\label{tab:fa}
+\begin{tabular}{ccc|c|cc|c|cc|c}
+\toprule
+\(a\) & \(b\) & \(c_{in}\) & \(a\xor b\) & \(ab\) & \(c_{in}(a\xor b)\) & AND--OR & \(n2\_0\) & \(n3\_0\) & NAND \\
+\midrule
+0&0&0&0&0&0&0&1&1&0\\
+0&0&1&0&0&0&0&1&1&0\\
+0&1&0&1&0&0&0&1&1&0\\
+0&1&1&1&0&1&1&1&0&1\\
+1&0&0&1&0&0&0&1&1&0\\
+1&0&1&1&0&1&1&1&0&1\\
+1&1&0&0&1&0&1&0&1&1\\
+1&1&1&0&1&0&1&0&1&1\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The NAND version is better for three reasons:
+\begin{itemize}
+  \item \textbf{Area:} 3 NANDs are 12 transistors. Two G\_ANDs and one G\_OR would be \(6+6+8 = 20\).
+  \item \textbf{Delay:} the carry passes through 2 NAND stages instead of about 4 stages (NAND, INV, INV, NAND inside the AND and OR blocks). The carry ripples through every adder in the ALU, so this matters.
+  \item \textbf{Power:} fewer nodes switch, so less capacitance is charged on each change.
+\end{itemize}
+
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}{0.49\textwidth}\centering
+\includegraphics[width=\textwidth]{\figdir/SCH_HALF_ADDER.jpg}\caption{HALF\_ADDER}
+\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\centering
+\includegraphics[width=\textwidth]{\figdir/SCH_FULL_ADDER.jpg}\caption{FULL\_ADDER}
+\end{subfigure}
+\caption{Half and full adder schematics. In the full adder, XU2 to XU4 form the NAND carry.}
+\end{figure}
+
+% ==================================================================
+\section{Operation Designs}
+% ==================================================================
+For each operation we give the circuit, its equations and one worked example. The intermediate values in the examples were computed by evaluating the real netlist instance by instance, so they are the values each block actually holds.
+
+\subsection{ADD and SUB (shared \texttt{ADD\_SUB})}
+\label{sec:addsub}
+\texttt{ADD\_SUB} is a 5-bit ripple-carry adder. Each B bit first goes through an XOR with the \texttt{sub} line:
+\[ b_i' = b_i \xor \textit{sub}, \qquad c_{in,0} = \textit{sub}, \qquad Q = A + (B\xor \textit{sub}) + \textit{sub}. \]
+When \(\textit{sub}=0\) the XORs pass B unchanged and the carry-in is 0, so \(Q=A+B\). When \(\textit{sub}=1\) the XORs invert B and the carry-in adds 1, which is \(A + \overline{B} + 1 = A - B\) in two's complement.
+
+A 4-bit signed sum or difference can need 5 bits (for example \(-8-7=-15\)), so the adder has a fifth full adder (XU9) fed with the sign bits \(a_3\) and \(b_3'\) again. This is sign extension done inside the adder, and its sum \(q_4\) is the true sign of the result. \texttt{SELECT\_FLAGS} copies \(q_4\) into \(c_4\) to \(c_7\). The carry out of XU9 is not needed and is left unconnected.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{\figdir/SCH_ADD_SUB.jpg}
+\caption{\texttt{ADD\_SUB}: five G\_XOR (XU0, XU2, XU4, XU6, XU8) and five FULL\_ADDER (XU1, XU3, XU5, XU7, XU9). XU8 and XU9 repeat bit 3 for the sign extension.}
+\label{fig:addsub}
+\end{figure}
+
+\paragraph{Worked example, ADD: \(5 + (-3) = 2\).} \(A=\texttt{0101}\), \(B=\texttt{1101}\), \(\textit{sub}=m_0=0\).
+\begin{table}[H]
+\centering
+\caption{\(5+(-3)\) traced through \texttt{ADD\_SUB}.}
+\begin{tabular}{l l c c c c c}
+\toprule
+Bit & Instances & \(a_i\) & \(b_i'=b_i\xor 0\) & carry in & sum & carry out \\
+\midrule
+0 & XU0, XU1 & 1 & 1 & 0 (= sub) & \(q_0=0\) & 1 \\
+1 & XU2, XU3 & 0 & 0 & 1 & \(q_1=1\) & 0 \\
+2 & XU4, XU5 & 1 & 1 & 0 & \(q_2=0\) & 1 \\
+3 & XU6, XU7 & 0 & 1 & 1 & \(q_3=0\) & 1 \\
+4 (sign) & XU8, XU9 & 0 (\(a_3\)) & 1 (\(b_3'\)) & 1 & \(q_4=0\) & 1 (unused) \\
+\bottomrule
+\end{tabular}
+\end{table}
+\(Q=\texttt{00010}\), and after sign extension \(C=\texttt{00000010}=+2\), Sign \(=0\), Zero \(=0\).
+
+\paragraph{Worked example, SUB: \(-8 - 7 = -15\).} \(A=\texttt{1000}\), \(B=\texttt{0111}\), \(\textit{sub}=1\). This is one of the test vectors in \texttt{RUN\_ALU}, and it needs the fifth bit.
+\begin{table}[H]
+\centering
+\caption{\(-8-7\) traced through \texttt{ADD\_SUB}.}
+\begin{tabular}{l l c c c c c}
+\toprule
+Bit & Instances & \(a_i\) & \(b_i'=b_i\xor 1\) & carry in & sum & carry out \\
+\midrule
+0 & XU0, XU1 & 0 & 0 & 1 (= sub) & \(q_0=1\) & 0 \\
+1 & XU2, XU3 & 0 & 0 & 0 & \(q_1=0\) & 0 \\
+2 & XU4, XU5 & 0 & 0 & 0 & \(q_2=0\) & 0 \\
+3 & XU6, XU7 & 1 & 1 & 0 & \(q_3=0\) & 1 \\
+4 (sign) & XU8, XU9 & 1 (\(a_3\)) & 1 (\(b_3'\)) & 1 & \(q_4=1\) & 1 (unused) \\
+\bottomrule
+\end{tabular}
+\end{table}
+\(Q=\texttt{10001}\), so \(C=\texttt{11110001}=-15\) and Sign \(=1\). With only four bits the answer would have wrapped to \(+1\).
+
+\subsection{MUL (Baugh--Wooley signed array)}
+\label{sec:mul}
+\paragraph{Why Baugh--Wooley.} For signed numbers the MSB has a negative weight, \(A = -8a_3 + 4a_2 + 2a_1 + a_0\). If we multiply out \(A\times B\), the partial products that contain exactly one sign bit (\(a_3b_j\) or \(a_ib_3\) with \(i,j<3\)) are \emph{subtracted}, while \(a_3b_3\) is added (negative times negative) \cite{bw}:
+\[
+A\times B = \sum_{i,j<3} a_ib_j2^{i+j} + a_3b_32^6 - \sum_{j<3}a_3b_j2^{3+j} - \sum_{i<3}a_ib_32^{i+3}.
+\]
+Subtracting is awkward in an array, so each negative term is rewritten with \(-x\cdot2^k = \overline{x}\cdot 2^k - 2^k\). The six inverted products are made directly with NAND gates, and all the leftover \(-2^k\) terms add up to a constant:
+\[
+-2\,(2^3+2^4+2^5) = -112 \equiv +144 \pmod{256}, \qquad 144 = 128 + 16.
+\]
+So the array adds the products normally and then adds a 1 in column 4 (16) and a 1 in column 7 (128).
+
+\paragraph{The circuit.}
+\begin{itemize}
+  \item \textbf{Partial products:} 10 G\_AND for the products with no sign bit or two sign bits (\(a_ib_j\) with \(i,j<3\), plus \(a_3b_3\)), and 6 NAND2 for the products with exactly one sign bit (XU3, XU7, XU11, XU12, XU13, XU14).
+  \item \textbf{Adders:} 3 half adders (XU16, XU18, XU21) and 9 full adders. A half adder is used wherever a column only has two bits left to add and no carry coming in. It costs 22 transistors against 44 for a full adder.
+  \item \textbf{The +16:} the second input of XU24, in column 4, is tied to \(v_p\), so it always adds a 1 there.
+  \item \textbf{The +128:} column 7 only holds the carry out of XU27. Adding 1 to a single bit and dropping the carry is the same as inverting it, so \(q_7\) is just an inverter (XU28) on that carry.
+\end{itemize}
+
+The lecture rule for an unsigned \(J\times K\) array multiplier is \(J\times K\) AND gates, \((J-1)\) \(K\)-bit adders and \(J+K\) output bits \cite{lectures}. For \(4\times4\) that is 16 gates, 12 one-bit adders and 8 output bits, and our multiplier has exactly that. The differences are all because ours is signed: 6 of the 16 gates are NANDs, two correction 1s are added, and three of the 12 adders are half adders because those positions have no carry-in.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{\figdir/SCH_MULTIPLIER.jpg}
+\caption{\texttt{MULTIPLIER}: 16 partial-product gates (XU0 to XU15), 12 adders (XU16 to XU27) and the inverter XU28 for \(q_7\).}
+\label{fig:mul}
+\end{figure}
+
+\paragraph{Worked example: \((-3)\times 5 = -15\).} \(A=\texttt{1101}\), \(B=\texttt{0101}\). An overline means the bit came from a NAND.
+
+\begin{table}[H]
+\centering
+\caption{Partial products for \((-3)\times5\), placed by column (weight \(2^k\)).}
+\label{tab:mulpp}
+\begin{tabular}{l|ccccccc}
+\toprule
+Column \(k\) & 6 & 5 & 4 & 3 & 2 & 1 & 0 \\
+\midrule
+\(b_0\) row & & & & \(\overline{a_3b_0}=0\) & \(a_2b_0=1\) & \(a_1b_0=0\) & \(a_0b_0=1\) \\
+\(b_1\) row & & & \(\overline{a_3b_1}=1\) & \(a_2b_1=0\) & \(a_1b_1=0\) & \(a_0b_1=0\) & \\
+\(b_2\) row & & \(\overline{a_3b_2}=0\) & \(a_2b_2=1\) & \(a_1b_2=0\) & \(a_0b_2=1\) & & \\
+\(b_3\) row & \(a_3b_3=0\) & \(\overline{a_2b_3}=1\) & \(\overline{a_1b_3}=1\) & \(\overline{a_0b_3}=1\) & & & \\
+correction & & & 1 & & & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Adder trace for \((-3)\times5\), column by column.}
+\label{tab:multrace}
+\small
+\begin{tabular}{c l l c c}
+\toprule
+Col. & Instance & Inputs & Sum & Carry \\
+\midrule
+0 & XU0 (AND) & \(a_0b_0\) & \(q_0=1\) & -- \\
+1 & XU16 HA & \(a_1b_0=0,\ a_0b_1=0\) & \(q_1=0\) & 0 \\
+2 & XU17 FA & \(a_2b_0=1,\ a_1b_1=0,\ c=0\) & 1 & 0 \\
+  & XU18 HA & \(1,\ a_0b_2=1\) & \(q_2=0\) & 1 \\
+3 & XU19 FA & \(\overline{a_3b_0}=0,\ a_2b_1=0,\ c_{17}=0\) & 0 & 0 \\
+  & XU20 FA & \(0,\ a_1b_2=0,\ c_{18}=1\) & 1 & 0 \\
+  & XU21 HA & \(1,\ \overline{a_0b_3}=1\) & \(q_3=0\) & 1 \\
+4 & XU22 FA & \(\overline{a_3b_1}=1,\ a_2b_2=1,\ c_{19}=0\) & 0 & 1 \\
+  & XU23 FA & \(0,\ \overline{a_1b_3}=1,\ c_{20}=0\) & 1 & 0 \\
+  & XU24 FA & \(1,\ v_p=1,\ c_{21}=1\) & \(q_4=1\) & 1 \\
+5 & XU25 FA & \(\overline{a_3b_2}=0,\ \overline{a_2b_3}=1,\ c_{22}=1\) & 0 & 1 \\
+  & XU26 FA & \(0,\ c_{23}=0,\ c_{24}=1\) & \(q_5=1\) & 0 \\
+6 & XU27 FA & \(a_3b_3=0,\ c_{25}=1,\ c_{26}=0\) & \(q_6=1\) & 0 \\
+7 & XU28 INV & \(\overline{c_{27}}\) & \(q_7=1\) & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+The result is \(C=\texttt{11110001}=-15\), as expected, with Sign \(=1\).
+
+\subsection{MOD (restoring division on magnitudes)}
+\label{sec:mod}
+The brief says the remainder takes the sign of A, and the sign of B does not matter (\(+2\,\%-3 = +2\), \(-2\,\%\,3=-2\)). So the unit works on magnitudes and fixes the sign at the end:
+\[
+C = \begin{cases} \operatorname{sign}(A)\cdot\big(|A| \bmod |B|\big) & B\neq 0\\ 0 & B=0\end{cases}
+\]
+
+\paragraph{Blocks used.}
+\begin{itemize}
+  \item \textbf{NEGATE\_IF} (XU0, XU1, XU10) gives \(x\) when \(en=0\) and \(-x\) when \(en=1\). It uses the {\textquotedblleft}invert and add 1'' rule with a short carry chain: \(q_0=x_0\) (through two inverters), \(k_1=en\cdot\overline{x_0}\), and for the higher bits \(q_i = (x_i\xor en)\xor k_i\), \(k_{i+1}=(x_i\xor en)\,k_i\). With \(en=a_3\) (or \(b_3\)) this gives \(|A|\) and \(|B|\). Note that \(|-8| = 8 = \texttt{1000}\), which is still correct when read as an unsigned 4-bit number.
+  \item \textbf{XU2 to XU5} invert \(|B|\), so each stage can subtract \(|B|\) by adding \(\overline{|B|}+1\).
+  \item \textbf{DIV\_STAGE} (XU6 to XU9) is one step of restoring division. It shifts the remainder left and brings in the next bit of \(|A|\), giving \(R' = 2R + \textit{nextbit}\). Four full adders compute \(R' - |B|\) (the carry-in of the first is tied to \(v_p\)). If the old top bit \(r_3\) was 1 or the subtraction did not borrow, the difference fits, so \(\textit{fits} = r_3 + c_{out}\) (XU4, an OR). Four MUXes then choose:
+  \[ R_{next} = \textit{fits}\ ?\ (R' - |B|) : R'. \]
+  The bits of \(|A|\) enter from the MSB down, one per stage.
+  \item \textbf{XU10} gives the remainder the sign of A.
+  \item \textbf{XU11 to XU17}: three ORs form \(B\neq0 = b_0+b_1+b_2+b_3\), and four ANDs force the result to 0 when \(B=0\).
+\end{itemize}
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{\figdir/SCH_REMAINDER.jpg}
+\caption{\texttt{REMAINDER}: absolute values (XU0, XU1), inverted divisor (XU2 to XU5), four division stages (XU6 to XU9), sign fix (XU10) and the \(B=0\) gate (XU11 to XU17).}
+\label{fig:mod}
+\end{figure}
+
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}{0.49\textwidth}\centering
+\includegraphics[width=\textwidth]{\figdir/SCH_DIV_STAGE.jpg}\caption{DIV\_STAGE}
+\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\centering
+\includegraphics[width=\textwidth]{\figdir/SCH_NEGATE_IF.jpg}\caption{NEGATE\_IF}
+\end{subfigure}
+\caption{The two sub-blocks used inside the MOD unit.}
+\end{figure}
+
+\paragraph{Worked example: \(-7 \,\%\, 3 = -1\).} \(A=\texttt{1001}\), \(B=\texttt{0011}\).
+\begin{enumerate}
+  \item XU0: NEGATE\_IF with \(en=a_3=1\) gives \(|A| = \texttt{0111}=7\).
+  \item XU1: NEGATE\_IF with \(en=b_3=0\) leaves \(|B|=\texttt{0011}=3\). XU2 to XU5 give \(\overline{|B|}=\texttt{1100}\).
+  \item The four division stages:
+\end{enumerate}
+\begin{table}[H]
+\centering
+\caption{Division stages for \(|A|=7\), \(|B|=3\).}
+\begin{tabular}{l c c c c c}
+\toprule
+Stage & \(R\) in & next bit & \(R'=2R+\text{bit}\) & \(R'-3\) fits? & \(R\) out \\
+\midrule
+XU6 & 0 & \(|A|_3=0\) & 0 & no & 0 \\
+XU7 & 0 & \(|A|_2=1\) & 1 & no & 1 \\
+XU8 & 1 & \(|A|_1=1\) & 3 & yes (all 4 FAs carry, \(c_{out}=1\)) & 0 \\
+XU9 & 0 & \(|A|_0=1\) & 1 & no & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{enumerate}[resume]
+  \item XU10: \(|A|\bmod|B|=\texttt{0001}\); A is negative, so it becomes \(\texttt{1111}=-1\).
+  \item XU11 to XU13: \(B\neq0\) is 1, so XU14 to XU17 pass \(\texttt{1111}\).
+  \item \texttt{SELECT\_FLAGS} extends \(mod_3\) to the upper bits: \(C=\texttt{11111111}=-1\), Sign \(=1\), DivZ \(=0\).
+\end{enumerate}
+
+\subsection{ASR (MUX barrel shifter)}
+\label{sec:asr}
+\texttt{ARITH\_SHIFT} is a barrel shifter made of 2:1 MUXes in three levels:
+\begin{itemize}
+  \item \textbf{Level 1} (XU0 to XU2), controlled by \(b_0\): shift right by 1.
+  \item \textbf{Level 2} (XU3 to XU5), controlled by \(b_1\): shift right by 2.
+  \item \textbf{Level 3} (XU7 to XU9), controlled by \(b_2+b_3\) (XU6): if B is 4 or more, every bit becomes \(a_3\).
+\end{itemize}
+Whenever a bit is shifted in from the left it is \(a_3\), which is what makes the shift arithmetic. Bit 3 of the result is always \(a_3\) for any shift, so the unit only produces \(shr_0\) to \(shr_2\), and \texttt{SELECT\_FLAGS} uses \(a_3\) (called \texttt{ash}) for \(c_3\) to \(c_7\). B is never treated as signed here, as the brief asks.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.9\textwidth]{\figdir/SCH_ARITH_SHIFT.jpg}
+\caption{\texttt{ARITH\_SHIFT}: three levels of G\_MUX and one G\_OR for \(B\ge4\).}
+\label{fig:asr}
+\end{figure}
+
+\paragraph{Worked example: \(-6 \ggg 1 = -3\).} \(A=\texttt{1010}\), \(B=\texttt{0001}\).
+\begin{table}[H]
+\centering
+\caption{\(-6\ggg1\) traced through \texttt{ARITH\_SHIFT}.}
+\begin{tabular}{l l c c c c}
+\toprule
+Level & Instance & \(d_0\) & \(d_1\) & select & output \\
+\midrule
+1 (\(b_0=1\)) & XU0 & \(a_0=0\) & \(a_1=1\) & 1 & 1 \\
+              & XU1 & \(a_1=1\) & \(a_2=0\) & 1 & 0 \\
+              & XU2 & \(a_2=0\) & \(a_3=1\) & 1 & 1 \\
+2 (\(b_1=0\)) & XU3 & 1 & 1 & 0 & 1 \\
+              & XU4 & 0 & \(a_3=1\) & 0 & 0 \\
+              & XU5 & 1 & \(a_3=1\) & 0 & 1 \\
+3 (\(b_2+b_3=0\), XU6) & XU7 & 1 & \(a_3\) & 0 & \(shr_0=1\) \\
+              & XU8 & 0 & \(a_3\) & 0 & \(shr_1=0\) \\
+              & XU9 & 1 & \(a_3\) & 0 & \(shr_2=1\) \\
+\bottomrule
+\end{tabular}
+\end{table}
+With \(c_3\) to \(c_7\) equal to \(a_3=1\), the result is \(C=\texttt{11111101}=-3\).
+
+\subsection{Output selector and flags (\texttt{SELECT\_FLAGS})}
+\label{sec:flags}
+This block has three parts.
+
+\paragraph{1. One-hot mode decoder (XU0 to XU10).} Three inverters give \(\overline{m_0},\overline{m_1},\overline{m_2}\), and pairs of ANDs give four enable lines:
+\[
+EN_{AS}=\overline{m_2}\,\overline{m_1},\quad
+EN_{MUL}=\overline{m_2}\,m_1\overline{m_0},\quad
+EN_{MOD}=\overline{m_2}\,m_1m_0,\quad
+EN_{ASR}=m_2\overline{m_1}\,\overline{m_0}.
+\]
+\(EN_{AS}\) is high for both \texttt{000} and \texttt{001}, since ADD and SUB share one source. Modes \texttt{101} to \texttt{111} turn on no enable line, so every output bit is 0. (XU4 is an AND with one input tied to \(v_p\). It does nothing logically and only acts as a buffer.)
+
+\paragraph{2. Eight AND--OR slices (XU11 to XU66).} Each output bit is four ANDs into an OR tree:
+\[
+c_k = ar_k\,EN_{AS} + mul_k\,EN_{MUL} + mod_k\,EN_{MOD} + shr_k\,EN_{ASR}, \quad k=0,1,2.
+\]
+For the upper bits, the sources that are shorter than 8 bits repeat their sign bit:
+\[
+c_3 = ar_3EN_{AS}+mul_3EN_{MUL}+mod_3EN_{MOD}+a_3EN_{ASR},
+\]
+\[
+c_k = ar_4EN_{AS}+mul_kEN_{MUL}+mod_3EN_{MOD}+a_3EN_{ASR}, \quad k=4\ldots7.
+\]
+The bit-7 slice drives the \textbf{Sign} output directly, and \(c_7\) is a buffered copy of it through two inverters (XU80, XU81).
+
+\paragraph{3. Zero and DivZ.} Zero is a chain of seven ORs over all eight result bits, then an inverter:
+\[ \text{Zero} = \overline{c_0+c_1+c_2+c_3+c_4+c_5+c_6+\text{Sign}}. \]
+DivZ is only allowed in MOD mode:
+\[ \text{DivZ} = EN_{MOD}\cdot\overline{b_0+b_1+b_2+b_3}. \]
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.85\textwidth]{\figdir/SCH_SELECT_FLAGS_1.jpg}
+\caption{\texttt{SELECT\_FLAGS}, sheet 1: mode decoder and the first slices.}
+\end{figure}
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}{0.49\textwidth}\centering
+\includegraphics[width=\textwidth]{\figdir/SCH_SELECT_FLAGS_2.jpg}\caption{Middle slices}
+\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\centering
+\includegraphics[width=\textwidth]{\figdir/SCH_SELECT_FLAGS_3.jpg}\caption{Upper slices, Zero chain and DivZ}
+\end{subfigure}
+\caption{\texttt{SELECT\_FLAGS}, sheets 2 and 3.}
+\end{figure}
+
+% ==================================================================
+\section{Simulation and Verification Methodology}
+% ==================================================================
+
+\subsection{Common setup}
+All benches use the same \texttt{ALU\_CORE}, the same \texttt{alu\_cells.lib} and the same loads. Only the input waveforms and the timestep change from bench to bench. All the schematics, testbenches and the report source are in our repository \cite{repo}, so every run here can be repeated by opening the bench in LTspice from the \texttt{ltspice} folder.
+\begin{table}[H]
+\centering
+\caption{Simulation settings shared by all benches.}
+\begin{tabular}{l l}
+\toprule
+Setting & Value \\
+\midrule
+Simulator & LTspice \cite{ltspice} (cross-checked with ngspice 42 \cite{ngspice}) \\
+Models & NM / PM level 1, \(L=\SI{0.18}{\micro m}\), \(W_n=\SI{0.5}{\micro m}\), \(W_p=\SI{1}{\micro m}\) \\
+Supply & \(V_{DD}=\SI{1.8}{V}\) from \texttt{Vsup} \\
+Inputs & ideal PWL sources, \SI{100}{ps} rise and fall edges \\
+Output loads & \SI{10}{fF} on each of \(c_0\)--\(c_7\), Sign, Zero, DivZ \\
+Internal caps & \SI{1}{fF} on every cell output and NAND internal node \\
+Threshold & \SI{0.9}{V} (\(V_{DD}/2\)) for all delay points \\
+Max timestep & \SI{3}{ps} (delay and power), \SI{20}{ps} (\texttt{RUN\_ALU}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+The \SI{10}{fF} loads stand in for the input of whatever would read the ALU next, plus wiring.
+
+The timestep matters. In ngspice, a \SI{10}{ps} maximum step moved some delays by up to \SI{80}{ps} and per-vector energy by up to 35\%. At \SI{3}{ps}, the trapezoidal and Gear integration methods agreed within \SI{9}{ps}, so we used \SI{3}{ps} for every delay and power measurement.
+
+\subsection{Expected results}
+The expected output for every input was worked out from the definitions in the brief (Section~2): plain signed arithmetic for ADD, SUB and MUL, \(\operatorname{sign}(A)\cdot(|A|\bmod|B|)\) with the \(B=0\) rule for MOD, and a sign-filling shift for ASR, all wrapped to 8 bits. The flags follow from the 8-bit result.
+
+\subsection{Two kinds of checks}
+\begin{itemize}
+  \item \textbf{Boolean (gate-level) check.} The netlist is flattened to its 624 NANDs and 197 inverters and evaluated as logic, for all \(8\times16\times16 = 2{,}048\) combinations of mode, A and B. This is fast and covers every input, but it treats each gate as ideal: no voltages, no timing, no glitches. It proves the wiring is logically right.
+  \item \textbf{LTspice transient check.} The real transistors are simulated over time. This shows actual voltage levels, whether outputs reach the rails, how long they take and how much current they draw. It is much slower, so it uses selected vectors rather than all 2{,}048.
+\end{itemize}
+A design can pass the Boolean check and still fail in transient (for example if a node never reaches a valid level), so both are needed.
+
+\subsection{Functional bench, \texttt{RUN\_ALU}}
+The testbench in Figure~\ref{fig:runalu} applies 13 demo vectors that cover every operation and the edge cases in Table~\ref{tab:edge}. Each vector is held for \SI{100}{ns}, so the run is \texttt{.tran 0 1.3u 0 20p}. \SI{100}{ns} is about 250 times the worst delay (\SI{398}{ps}), so every output has long settled and each vector shows as a flat level that is easy to read off. A \SI{20}{ps} maximum step is enough here because we only read settled values, not delays.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.9\textwidth]{\figdir/SCH_RUN_ALU.jpg}
+\caption{\texttt{RUN\_ALU} testbench: supply, PWL sources for A, B and mode, \texttt{ALU\_CORE} and the eleven \SI{10}{fF} loads.}
+\label{fig:runalu}
+\end{figure}
+
+\subsection{Delay benches, \texttt{DELAY\_<OP>}}
+Each delay bench is \SI{20}{ns} long and applies two input changes. The \emph{best-case} change happens at \SI{5}{ns} and the \emph{worst-case} change at \SI{15}{ns}. Those two times are only when the bench switches the inputs, not delays. They are the same in every bench so that one layout fits all five operations. The delay is the small gap (picoseconds) after each change, measured from the 50\% point of the input that switches (the trigger) to the 50\% point of the output that settles last (the target):
+\begin{verbatim}
+.meas TRAN tpd_best  TRIG V(a0) VAL=0.9 TD=4.5n  CROSS=1
++                    TARG V(c0)   VAL=0.9 TD=4.5n  RISE=1
+.meas TRAN tpd_worst TRIG V(b0) VAL=0.9 TD=14.5n CROSS=1
++                    TARG V(zero) VAL=0.9 TD=14.5n RISE=1
+\end{verbatim}
+\texttt{TD=4.5n} and \texttt{TD=14.5n} make LTspice ignore everything before each window, so the two measurements do not see each other's edges.
+
+The transitions themselves were found in ngspice by sweeping many input pairs for each operation (all 256 (A,B) values in counting order, 128 random vectors each preceded by its bitwise complement so all inputs toggle, and 320 mode switches; 2{,}439 transitions in total). For each operation we kept the fastest and slowest pair and rebuilt them as LTspice benches. In that sweep the delay was taken to the \emph{last} 0.9 V crossing of any output, so a glitch that crosses the threshold and comes back still counts, and the reported delay is to the final valid transition.
+
+For the target, we picked the output that settles last for that pair. In most worst cases this is Zero, because Zero waits for all eight result bits and then goes through a seven-OR chain and an inverter.
+
+\subsection{Power benches, \texttt{POWER\_<OP>\_SHORT}}
+Each power bench fixes the mode and applies 64 random (A,B) pairs, one every \SI{1.5}{ns}, for \SI{97.5}{ns} in total:
+\begin{verbatim}
+.meas TRAN Pavg        AVG -V(VDD)*I(Vsup) FROM=1.5n TO=97.5n
+.meas TRAN Eavg_per_op PARAM Pavg*1.5n
+.meas TRAN Pstatic     AVG -V(VDD)*I(Vsup) FROM=97.2n TO=97.48n
+\end{verbatim}
+\begin{itemize}
+  \item \(P_{avg}\) is the average supply power. It starts at \SI{1.5}{ns} to skip the first, idle vector.
+  \item Energy per operation is \(P_{avg}\times\SI{1.5}{ns}\). Average power depends on how often the inputs change, but energy per operation does not, so it is the fairer number to compare.
+  \item \(P_{static}\) is the average over the last \SI{0.28}{ns}, when the inputs are steady and all outputs have settled.
+  \item Whole-ALU power is the average of the five operations, which assumes each operation is used equally often.
+\end{itemize}
+Only the current from \texttt{Vsup} is counted. The input sources also deliver some charge to the gates they drive, and that is not included.
+
+% ==================================================================
+\section{Results}
+% ==================================================================
+
+\subsection{Functional results}
+Table~\ref{tab:runalu} lists all 13 vectors of \texttt{RUN\_ALU}. Every LTspice output, including all three flags, matched the expected value. The waveforms are in Figures~\ref{fig:run_in} and~\ref{fig:run_out}.
+
+\begin{table}[H]
+\centering
+\caption{\texttt{RUN\_ALU}: expected results against LTspice (each vector held \SI{100}{ns}).}
+\label{tab:runalu}
+\small
+\rowcolors{2}{rowGray}{white}
+\begin{tabular}{c c r r r c c c c c}
+\toprule
+\(t\) (\si{\micro s}) & Mode & A & B & Expected & \(C\) (\(c_7..c_0\)) & Sign & Zero & DivZ & LTspice \\
+\midrule
+0.0--0.1 & ADD & 7 & 7 & 14 & \texttt{00001110} & 0 & 0 & 0 & match \\
+0.1--0.2 & ADD & \(-8\) & \(-8\) & \(-16\) & \texttt{11110000} & 1 & 0 & 0 & match \\
+0.2--0.3 & SUB & \(-8\) & 7 & \(-15\) & \texttt{11110001} & 1 & 0 & 0 & match \\
+0.3--0.4 & SUB & 7 & \(-8\) & 15 & \texttt{00001111} & 0 & 0 & 0 & match \\
+0.4--0.5 & SUB & \(-8\) & \(-8\) & 0 & \texttt{00000000} & 0 & 1 & 0 & match \\
+0.5--0.6 & MUL & \(-8\) & \(-8\) & 64 & \texttt{01000000} & 0 & 0 & 0 & match \\
+0.6--0.7 & MUL & \(-8\) & 7 & \(-56\) & \texttt{11001000} & 1 & 0 & 0 & match \\
+0.7--0.8 & MOD & \(-8\) & 3 & \(-2\) & \texttt{11111110} & 1 & 0 & 0 & match \\
+0.8--0.9 & MOD & \(-8\) & \(-8\) & 0 & \texttt{00000000} & 0 & 1 & 0 & match \\
+0.9--1.0 & MOD & 5 & 0 & 0 & \texttt{00000000} & 0 & 1 & 1 & match \\
+1.0--1.1 & ASR & \(-8\) & 1 & \(-4\) & \texttt{11111100} & 1 & 0 & 0 & match \\
+1.1--1.2 & ASR & \(-8\) & 3 & \(-1\) & \texttt{11111111} & 1 & 0 & 0 & match \\
+1.2--1.3 & ASR & 7 & 4 & 0 & \texttt{00000000} & 0 & 1 & 0 & match \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth,height=0.22\textheight,keepaspectratio]{\figdir/RUN_ALU_inputs_A.jpg}\\[4pt]
+\includegraphics[width=\textwidth,height=0.22\textheight,keepaspectratio]{\figdir/RUN_ALU_inputs_B.jpg}\\[4pt]
+\includegraphics[width=\textwidth,height=0.22\textheight,keepaspectratio]{\figdir/RUN_ALU_inputs_mode.jpg}
+\caption{\texttt{RUN\_ALU} inputs over \SI{0}{} to \SI{1.3}{\micro s}: \(a_0\)--\(a_3\) (top), \(b_0\)--\(b_3\) (middle) and \(m_0\)--\(m_2\) (bottom). Each step is one \SI{100}{ns} vector. The time axis is cut off in the mode screenshot; it uses the same \SI{0}{}--\SI{1.3}{\micro s} scale as the others.}
+\label{fig:run_in}
+\end{figure}
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth,height=0.22\textheight,keepaspectratio]{\figdir/RUN_ALU_outputs_c0_c3.jpg}\\[4pt]
+\includegraphics[width=\textwidth,height=0.22\textheight,keepaspectratio]{\figdir/RUN_ALU_outputs_c4_c7.jpg}\\[4pt]
+\includegraphics[width=\textwidth,height=0.22\textheight,keepaspectratio]{\figdir/RUN_ALU_outputs_flags.jpg}
+\caption{\texttt{RUN\_ALU} outputs: \(c_0\)--\(c_3\) (top), \(c_4\)--\(c_7\) (middle) and Sign, Zero, DivZ (bottom). All levels sit at \SI{0}{V} or \SI{1.8}{V} once settled. The short spikes at some vector changes are glitches, discussed in Section~\ref{sec:glitch}.}
+\label{fig:run_out}
+\end{figure}
+
+On top of these 13 vectors, the Boolean check gave the right result for all 2{,}048 input combinations, and the ngspice transient run over 3{,}653 vectors had no failures, with every output within the rails at its sample point.
+
+\FloatBarrier
+\subsection{Propagation delay}
+\begin{table}[!htb]
+\centering
+\caption{Measured propagation delay (LTspice \texttt{.meas}, \SI{1.8}{V}, \SI{10}{fF} loads, \SI{100}{ps} input edges, \SI{3}{ps} step). Pairs are (A,B) in decimal; B is unsigned for ASR.}
+\label{tab:delay}
+\small
+\begin{tabular}{l c l l r c}
+\toprule
+Op & Case & Transition (A,B) & Trigger \(\rightarrow\) target & Delay (ps) & ngspice (ps) \\
+\midrule
+\multirow{2}{*}{ADD} & best  & \((0,-6)\to(-3,-2)\) & \(a_0\to c_0\) rise & 64.2 & 64 \\
+                     & worst & \((1,-2)\to(-1,1)\) & \(b_0\to\) Zero rise & 166.1 & 168 \\
+\midrule
+\multirow{2}{*}{SUB} & best  & \((-4,-7)\to(6,-1)\) & \(a_1\to c_2\) rise & 66.0 & 66 \\
+                     & worst & \((-8,7)\to(-8,-8)\) & \(b_0\to\) Zero rise & 180.2 & 180 \\
+\midrule
+\multirow{2}{*}{MUL} & best  & \((-3,1)\to(2,-2)\) & \(a_0\to c_0\) fall & 55.2 & 55 \\
+                     & worst & \((-1,7)\to(0,-8)\) & \(a_0\to\) Zero rise & 181.4 & 182 \\
+\midrule
+\multirow{2}{*}{MOD} & best  & \((-4,4)\to(0,0)\) & \(a_2\to\) DivZ rise & 52.5 & 52 \\
+                     & worst & \((7,0)\to(-5,1)\) & \(b_0\to\) Zero rise & \textbf{398.4} & 399 \\
+\midrule
+\multirow{2}{*}{ASR} & best  & \((-3,1)\to(-3,2)\) & \(b_0\to c_0\) rise & 54.4 & 54 \\
+                     & worst & \((1,15)\to(2,0)\) & \(a_0\to\) Zero fall & 145.5 & 146 \\
+\midrule
+\multirow{2}{*}{\textbf{Whole ALU}} & best & MUL\((-2,0)\to\)MOD\((-2,0)\) & \(m_0\to\) DivZ rise & \textbf{37.3} & 37 \\
+ & worst & same as MOD worst & \(b_0\to\) Zero rise & \textbf{398.4} & 399 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Reading the table.} The best cases are all short paths: one input bit changes and an output close to it in the logic follows, for example a change of \(a_0\) that only has to pass through the first adder and the selector. The worst cases all end at Zero (or near it), since Zero depends on every result bit. MOD is clearly the slowest. Its critical path goes through an absolute value, four division stages in series (each with a 4-bit ripple and a MUX), the sign fix, the \(B\neq0\) gate and then the selector and Zero chain. In the netlist that path is 97 gate levels deep, the longest in the ALU.
+
+\paragraph{Whole ALU.} The whole-ALU best case (\SI{37.3}{ps}) was measured on its own bench (\texttt{DELAY\_ALU}). It is a mode switch from MUL to MOD with \(B=0\), where only the DivZ AND gate has to change. The whole-ALU worst case is the MOD worst case. We did not build a separate LTspice bench for it. Instead it is the largest of the five measured worst cases, and the ngspice sweep, which also included 320 mode switches, did not find anything slower (the slowest mode switch alone was \SI{180}{ps}, ADD to SUB at \(A=B=-7\)). So the ALU needs at least about \SI{0.4}{ns} per operation with these models.
+
+\paragraph{Cursor readings.} For the ADD screenshots we also placed cursors by hand (Figure~\ref{fig:addcursor}). They give \SI{64.36}{ps} and \SI{166.1}{ps}, very close to the \texttt{.meas} values. The small differences are because a hand-placed cursor does not land exactly on \SI{0.9}{V} (the trigger cursors read \SI{900.0}{mV} and \SI{903.9}{mV}, the target cursors \SI{907.9}{mV} and \SI{909.9}{mV}). The \texttt{.meas} values are the ones we report.
+
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}{0.45\textwidth}\centering
+\includegraphics[width=\textwidth]{\figdir/ADD_best_delay_cursors_64ps.jpg}\caption{Best case, \(a_0\to c_0\)}
+\end{subfigure}\hfill
+\begin{subfigure}{0.45\textwidth}\centering
+\includegraphics[width=\textwidth]{\figdir/ADD_worst_delay_cursors_166ps.jpg}\caption{Worst case, \(b_0\to\) Zero}
+\end{subfigure}
+\caption{ADD delay read with LTspice cursors.}
+\label{fig:addcursor}
+\end{figure}
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{\figdir/ADD_worst_delay_waveform_166ps.jpg}
+\caption{ADD worst case: \(b_0\) switches at \SI{15}{ns} (trigger) and Zero rises \SI{166.1}{ps} later (target).}
+\end{figure}
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{\figdir/SUB_worst_delay_waveform_180ps.jpg}
+\caption{SUB worst case: \(b_0\to\) Zero, \SI{180.2}{ps}.}
+\end{figure}
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{\figdir/MUL_worst_delay_waveform_182ps.jpg}
+\caption{MUL worst case: \(a_0\to\) Zero, \SI{181.4}{ps}.}
+\end{figure}
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{\figdir/MOD_worst_delay_waveform_398ps.jpg}
+\caption{MOD worst case, which is also the whole-ALU worst case: \(b_0\to\) Zero, \SI{398.4}{ps}.}
+\end{figure}
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{\figdir/ASR_worst_delay_waveform_146ps.jpg}
+\caption{ASR worst case: \(a_0\to\) Zero (falling), \SI{145.5}{ps}.}
+\end{figure}
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{\figdir/ALU_best_delay_waveform_37ps.jpg}
+\caption{Whole-ALU best case: mode switch MUL\(\to\)MOD with \(A=-2\), \(B=0\); \(m_0\to\) DivZ, \SI{37.3}{ps}.}
+\end{figure}
+The best-case waveforms for each operation are in Appendix~\ref{app:waves}.
+
+\FloatBarrier
+\subsection{Power}
+\begin{table}[H]
+\centering
+\caption{Power per operation (LTspice, 64 random (A,B) pairs, one every \SI{1.5}{ns}, \SI{1.8}{V}, supply current only).}
+\label{tab:power}
+\begin{tabular}{l r r r}
+\toprule
+Op & \(P_{avg}\) (\si{\micro W}) & Energy/op (\si{pJ}) & \(P_{static}\) (\si{\micro W}) \\
+\midrule
+ADD & 857.3 & 1.286 & 0.210 \\
+SUB & 887.9 & 1.332 & 0.232 \\
+MUL & 890.5 & 1.336 & 0.216 \\
+MOD & 1001.0 & 1.502 & 0.239 \\
+ASR & 827.0 & 1.240 & 0.213 \\
+\midrule
+\textbf{Whole ALU} (mean of 5) & \textbf{892.7} & \textbf{1.339} & \(\approx\)\textbf{0.22} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The five numbers are close to each other, which makes sense: all four units switch on every input change whatever the mode is, so most of the power is the same in every mode. What changes is mainly how much of the selector and the flag logic toggles. MOD is the highest, most likely because its long path has the most internal nodes that glitch before settling. ASR is the lowest.
+
+Static power is about \SI{0.2}{\micro W}, around 4{,}000 times less than the dynamic power. That is expected for static CMOS, and the level-1 models have no leakage, so this small value is mostly numerical residue rather than a real leakage estimate.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{\figdir/MOD_power_waveform_avg_1001uW.jpg}
+\caption{Instantaneous supply power \(-V(VDD)\cdot I(V_{sup})\) during the MOD power bench. The average over \SI{1.5}{}--\SI{97.5}{ns} is \SI{1.001}{mW}. (Averaging over \SI{0}{}--\SI{97.5}{ns} gives \SI{986}{\micro W}; the difference is only the idle first \SI{1.5}{ns}.)}
+\label{fig:modpower}
+\end{figure}
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{\figdir/MOD_power_zoom_3ops.jpg}
+\caption{Zoom on three MOD operations: a current spike at each input change, then almost nothing once the outputs settle.}
+\end{figure}
+
+\FloatBarrier
+\subsection{Summary against the brief}
+\begin{table}[H]
+\centering
+\caption{What the brief asks for in Part A and where it stands.}
+\label{tab:status}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{6.2cm} >{\raggedright\arraybackslash}X}
+\toprule
+Requirement & Status \\
+\midrule
+Each operation in transistor-level CMOS & done \\
+Transient analysis & done (\texttt{RUN\_ALU}, 13/13) \\
+Best and worst delay per operation & done (LTspice benches) \\
+Best delay, whole ALU & done (\texttt{DELAY\_ALU}) \\
+Worst delay, whole ALU & taken as the MOD worst case; no separate LTspice bench \\
+Power per operation & done (64-vector benches) \\
+Power, whole ALU & mean of the five operations; a single mixed-mode LTspice power run is pending \\
+Clean schematics and waveforms & done \\
+CMOS rules (no floating nodes, sizing, wells) & checked; symmetric delay designed for, not measured \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ==================================================================
+\section{Discussion and Limitations}
+% ==================================================================
+
+\subsection{Glitches}
+\label{sec:glitch}
+In Figure~\ref{fig:run_out} some outputs show short spikes when the vector changes, for example at \SI{0.2}{\micro s} \(c_1\) rises to about \SI{0.75}{V} and \(c_2\) to about \SI{0.4}{V}, and at \SI{0.3}{\micro s} \(c_0\) dips. These are hazards. When A, B and the mode all change together, the short ADD\_SUB path settles quickly while the long MUL and MOD paths and the mode decoder are still moving, so for a moment the selector can pass a wrong partial value. They die out within the propagation delay (under \SI{400}{ps}), long before the outputs are read at the end of the \SI{100}{ns} window, so the final values are all correct. They do cost power, since every spike charges and discharges the output loads. This is also why our delay is measured to the \emph{last} threshold crossing of the output, not the first.
+
+\subsection{Coverage of the delay search}
+The best and worst delays are the extremes of the 2{,}439 transitions we simulated in ngspice and then re-measured in LTspice. That sample covers every input value, but each operation has \(256\times256 = 65{,}536\) possible previous-to-next pairs, and we did not simulate all of them. So these are the best and worst cases \emph{we found}, not a proven global bound. The real worst case could be slightly higher.
+
+\subsection{Switching activity and power}
+Power depends strongly on how many inputs change. Our LTspice benches use random pairs. In the ngspice runs, an exhaustive sweep in counting order (where usually only a few bits change) gave about \SI{579}{\micro W} average, while vectors where all inputs toggle gave up to \SI{1{,}073}{\micro W}. Our \SI{893}{\micro W} sits between these, which is reasonable for random data. All the average powers also scale with the input rate: one vector per \SI{1.5}{ns} is a choice we made, so the energy per operation is the better number to compare.
+
+\subsection{Power measurement boundaries}
+We only measured the current drawn from \texttt{Vsup}. The PWL sources also charge the inputs of the first gates, and that energy is not counted. We also measured each operation with the mode held fixed. A real program would mix operations, and the mode switches add some extra switching in the decoder and selector, which our whole-ALU average does not include.
+
+\subsection{Convergence capacitances and models}
+The 1{,}445 capacitors of \SI{1}{fF} are not part of a pure textbook gate. We added them because the models have no gate or junction capacitance at all, and they act as a stand-in for that parasitic load. Since they are the only capacitance inside the ALU, the absolute delays and energies depend directly on their value. The level-1 NM/PM models are illustrative, with no body effect, no leakage and no short-channel effects. Our numbers are good for comparing operations with each other and for checking the design works at transistor level, but a real 0.18-\(\mu\)m process would give different absolute values.
+
+\subsection{Simulator warnings}
+The LTspice error logs for the delay and power runs (Appendix~\ref{app:logs}) show the loaded files and the \texttt{.meas} results with no convergence errors. The delay benches took between about 30 seconds and 6 minutes each because of the \SI{3}{ps} step. We did not keep a full record of every warning from every run, so we cannot claim the runs were completely warning-free.
+
+\subsection{Minor redundancies}
+Two parts of the design are harmless but unnecessary: XU4 in the mode decoder is an AND with one input tied high, and \(c_7\) and \(q_0\) of NEGATE\_IF go through two back-to-back inverters. They only act as buffers and could be removed to save a few transistors.
+
+% ==================================================================
+\section{Conclusion}
+% ==================================================================
+We built a 4-bit signed ALU at transistor level using only inverter and NAND2 cells, 2{,}890 MOSFETs in total, supporting ADD, SUB, MUL, MOD and ASR with Sign, Zero and DivZ flags. What we verified:
+\begin{itemize}
+  \item the extracted netlist is logically correct for all 2{,}048 input combinations;
+  \item the LTspice transient run of 13 vectors, including all the edge cases, matches the expected results on every output and flag;
+  \item measured delays per operation range from \SI{52.5}{ps} to \SI{398.4}{ps}, with MOD the slowest unit and a whole-ALU best case of \SI{37.3}{ps};
+  \item average power is between \SI{827}{\micro W} (ASR) and \SI{1{,}001}{\micro W} (MOD) at one operation per \SI{1.5}{ns}, about \SI{1.34}{pJ} per operation on average, with near-zero static power.
+\end{itemize}
+What is still open: a dedicated LTspice bench for the whole-ALU worst delay, a mixed-mode power run for the whole ALU, separate rise and fall delay checks to confirm the sizing is symmetric, and, if the instructors ask for it, a rerun with the lab NMOS1/PMOS1 models.
+
+% ==================================================================
+\begin{thebibliography}{9}
+\bibitem{brief} ECE322 course staff, \emph{ECE322 Project Description: 5-Operation ALU (LTspice CMOS design and Verilog structural design)}, Nile University, 2026.
+\bibitem{lab} A.\ Madian and S.\ Abdelnasser, \emph{ECE322 Electronic Circuits Lab Manual Handbook}, Nile University, 2026.
+\bibitem{lectures} ECE322 lecture slides (array multipliers; supply voltage, delay and power trade-off), Nile University, 2026.
+\bibitem{bw} C.\ R.\ Baugh and B.\ A.\ Wooley, {\textquotedblleft}A two's complement parallel array multiplication algorithm,'' \emph{IEEE Transactions on Computers}, vol.\ C-22, no.\ 12, pp.\ 1045--1047, 1973.
+\bibitem{rabaey} J.\ M.\ Rabaey, A.\ Chandrakasan and B.\ Nikoli\'c, \emph{Digital Integrated Circuits: A Design Perspective}, 2nd ed., Prentice Hall, 2003.
+\bibitem{ltspice} Analog Devices, \emph{LTspice} circuit simulator, \url{https://www.analog.com/ltspice}.
+\bibitem{ngspice} ngspice, open-source mixed-signal circuit simulator, version 42, \url{https://ngspice.sourceforge.io}.
+\bibitem{repo} ECE322 Part A team, \emph{ECE322-ALU-PartA-LTspice} (LTspice schematics, testbenches and report source), GitHub repository, 2026, \url{https://github.com/Youssefelgendy2004/ECE322-ALU-PartA-LTspice}.
+\end{thebibliography}
+
+% ==================================================================
+\appendix
+\section{Delay Test Cases}
+\label{app:cases}
+The bench files and their stimulus, for repeating the measurements.
+\begin{table}[H]
+\centering
+\caption{Delay benches. Every bench uses \texttt{.tran 0 20n 0 3p} (\texttt{DELAY\_ALU}: \texttt{.tran 0 10n 0 3p}).}
+\small
+\begin{tabular}{l l l l}
+\toprule
+Bench & Mode & Best case at \SI{5}{ns} & Worst case at \SI{15}{ns} \\
+\midrule
+DELAY\_ADD & 000 & \((0,-6)\to(-3,-2)\) & \((1,-2)\to(-1,1)\) \\
+DELAY\_SUB & 001 & \((-4,-7)\to(6,-1)\) & \((-8,7)\to(-8,-8)\) \\
+DELAY\_MUL & 010 & \((-3,1)\to(2,-2)\) & \((-1,7)\to(0,-8)\) \\
+DELAY\_MOD & 011 & \((-4,4)\to(0,0)\) & \((7,0)\to(-5,1)\) \\
+DELAY\_ASR & 100 & \((-3,1)\to(-3,2)\) & \((1,15)\to(2,0)\) \\
+DELAY\_ALU & 010\(\to\)011 & \((-2,0)\), mode switch & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Additional Waveforms}
+\label{app:waves}
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.95\textwidth]{\figdir/ADD_best_delay_waveform_64ps.jpg}
+\caption{ADD best case: \(a_0\to c_0\), \SI{64.2}{ps}.}
+\end{figure}
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.95\textwidth]{\figdir/SUB_best_delay_waveform_66ps.jpg}
+\caption{SUB best case: \(a_1\to c_2\), \SI{66.0}{ps}.}
+\end{figure}
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.95\textwidth]{\figdir/MUL_best_delay_waveform_55ps.jpg}
+\caption{MUL best case: \(a_0\to c_0\) (falling), \SI{55.2}{ps}.}
+\end{figure}
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.95\textwidth]{\figdir/MOD_best_delay_waveform_52ps.jpg}
+\caption{MOD best case: \(a_2\to\) DivZ, \SI{52.5}{ps}.}
+\end{figure}
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.95\textwidth]{\figdir/ASR_best_delay_waveform_54ps.jpg}
+\caption{ASR best case: \(b_0\to c_0\), \SI{54.4}{ps}.}
+\end{figure}
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.8\textwidth]{\figdir/MOD_power_waveform.jpg}
+\caption{MOD power bench, full instantaneous power trace over \SI{97.5}{ns}.}
+\end{figure}
+
+\section{LTspice Measurement Logs}
+\label{app:logs}
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.75\textwidth]{\figdir/ADD_delay_errorlog.jpg}\\[3pt]
+\includegraphics[width=0.75\textwidth]{\figdir/SUB_delay_errorlog.jpg}\\[3pt]
+\includegraphics[width=0.75\textwidth]{\figdir/MUL_delay_errorlog.jpg}\\[3pt]
+\includegraphics[width=0.75\textwidth]{\figdir/MOD_delay_errorlog.jpg}\\[3pt]
+\includegraphics[width=0.75\textwidth]{\figdir/ASR_delay_errorlog.jpg}\\[3pt]
+\includegraphics[width=0.75\textwidth]{\figdir/ALU_best_delay_errorlog_37ps.jpg}
+\caption{SPICE error logs of the delay benches (ADD, SUB, MUL, MOD, ASR, whole-ALU best), showing \texttt{tpd\_best} and \texttt{tpd\_worst}.}
+\end{figure}
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.75\textwidth]{\figdir/ADD_power_errorlog_857uW.jpg}\\[3pt]
+\includegraphics[width=0.75\textwidth]{\figdir/SUB_power_errorlog_888uW.jpg}\\[3pt]
+\includegraphics[width=0.75\textwidth]{\figdir/MUL_power_errorlog_891uW.jpg}\\[3pt]
+\includegraphics[width=0.75\textwidth]{\figdir/MOD_power_errorlog_1001uW.jpg}\\[3pt]
+\includegraphics[width=0.75\textwidth]{\figdir/ASR_power_errorlog_827uW.jpg}
+\caption{SPICE error logs of the power benches (ADD, SUB, MUL, MOD, ASR), showing \texttt{Pavg}, \texttt{Eavg\_per\_op} and \texttt{Pstatic}.}
+\end{figure}
+
+\end{document}
