@@ -1,0 +1,17 @@
+* ECE322 static CMOS ALU; illustrative level-1 models; not a foundry process
+.param VDDVAL=1.8 LCH=0.18u WN=0.5u WP=1u
+.model NM NMOS (LEVEL=1 VTO=0.45 KP=200u LAMBDA=0.04)
+.model PM PMOS (LEVEL=1 VTO=-0.45 KP=100u LAMBDA=0.04)
+.subckt INV a y vp vn
+MP1 y a vp vp PM L={LCH} W={WP}
+MN1 y a vn vn NM L={LCH} W={WN}
+Cout y vn 1f
+.ends INV
+.subckt NAND2 a b y vp vn
+MP1 y a vp vp PM L={LCH} W={WP}
+MP2 y b vp vp PM L={LCH} W={WP}
+MN1 y a ns vn NM L={LCH} W={2*WN}
+MN2 ns b vn vn NM L={LCH} W={2*WN}
+Cpar ns vn 1f
+Cout y vn 1f
+.ends NAND2

@@ -5,4 +5,4 @@ report/*.toc
 report/*.synctex.gz
 *.raw
 *.net
-*.log
+*.db

@@ -13,10 +13,11 @@ Transistor-level static CMOS ALU for ECE322 (Nile University). Two 4-bit signed 
 
 ## Folders
 
-- `ltspice/`: all schematics, symbols, the cell library and the testbenches. Keep them in one folder so LTspice finds the sub-sheets and `alu_cells.lib`.
+- `ltspice/ALU_design/`: the ALU schematics and symbols, `alu_cells.lib`, and the functional testbench `RUN_ALU.asc` (13 demo vectors).
+- `ltspice/testbenches/`: the delay and power benches, with their own copy of the design sheets so each folder runs on its own. LTspice logs (`.log`) from our runs are kept; waveform files (`.raw`) are not, because LTspice regenerates them.
 - `report/`: LaTeX source of the Part A report (`main.tex`, `figures/`) and the compiled PDF.
 
-## Design files (`ltspice/`)
+## Design files (`ltspice/ALU_design/`)
 
 | File | What it is |
 |---|---|
@@ -31,17 +32,18 @@ Transistor-level static CMOS ALU for ECE322 (Nile University). Two 4-bit signed 
 | `SELECT_FLAGS` | mode decoder, output selector, Sign/Zero/DivZ |
 | `ALU_CORE` | top level: the four units and the selector |
 
-## Testbenches (`ltspice/`)
+## Testbenches (`ltspice/testbenches/`, `RUN_ALU` in `ltspice/ALU_design/`)
 
 | Bench | Purpose | Result |
 |---|---|---|
 | `RUN_ALU.asc` | 13 demo vectors, 100 ns each (`.tran 0 1.3u 0 20p`) | 13/13 match |
 | `DELAY_ADD/SUB/MUL/MOD/ASR.asc` | best case at 5 ns, worst case at 15 ns, `.meas` 50% to 50% | see table below |
 | `DELAY_ALU.asc` | whole-ALU best case (mode switch MUL to MOD, A = -2, B = 0) | 37.3 ps |
-| `POWER_<OP>_SHORT.asc` | 64 random (A,B) pairs, one every 1.5 ns, `.meas` Pavg, E/op, Pstatic | see table below |
+| `POWER_<OP>_SHORT.asc` | 64 random (A,B) pairs, one every 1.5 ns, `.meas` Pavg, E/op, Pstatic (numbers used in the report) | see table below |
+| `POWER_<OP>.asc` | longer version, all 256 (A,B) pairs (385.5 ns, slow to run) | |
 | `ADD_SUB_TB.asc`, `CHECK_*_HIER.asc` | small unit checks | |
 
-Open a bench, run it, then View > SPICE Error Log for the `.meas` values.
+Open a bench from its own folder (so LTspice finds the sub-sheets and `alu_cells.lib`), run it, then View > SPICE Error Log for the `.meas` values.
 
 ## Results (LTspice, 1.8 V, 10 fF loads)
 
