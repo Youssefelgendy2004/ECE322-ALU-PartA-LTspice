@@ -38,8 +38,9 @@ Transistor-level static CMOS ALU for ECE322 (Nile University). Two 4-bit signed 
 |---|---|---|
 | `RUN_ALU.asc` | 13 demo vectors, 100 ns each (`.tran 0 1.3u 0 20p`) | 13/13 match |
 | `DELAY_ADD/SUB/MUL/MOD/ASR.asc` | best case at 5 ns, worst case at 15 ns, `.meas` 50% to 50% | see table below |
-| `DELAY_ALU.asc` | whole-ALU best case (mode switch MUL to MOD, A = -2, B = 0) | 37.3 ps |
+| `DELAY_ALU.asc` | whole-ALU best case at 5 ns (mode switch MUL to MOD, A = -2, B = 0) and worst case at 15 ns (mode 101 with A = 7, B = 0 to MOD with A = -5, B = 1) | 37.3 / 398.3 ps |
 | `POWER_<OP>_SHORT.asc` | 64 random (A,B) pairs, one every 1.5 ns, `.meas` Pavg, E/op, Pstatic (numbers used in the report) | see table below |
+| `POWER_ALU_MIXED.asc` | whole-ALU power: 64 random (mode,A,B), mode picked from the 5 ops, one every 1.5 ns | 914.7 uW, 1.372 pJ |
 | `POWER_<OP>.asc` | longer version, all 256 (A,B) pairs (385.5 ns, slow to run) | |
 | `ADD_SUB_TB.asc`, `CHECK_*_HIER.asc` | small unit checks | |
 
@@ -54,7 +55,7 @@ Open a bench from its own folder (so LTspice finds the sub-sheets and `alu_cells
 | MUL | 55.2 | 181.4 | 890.5 | 1.336 |
 | MOD | 52.5 | 398.4 | 1001.0 | 1.502 |
 | ASR | 54.4 | 145.5 | 827.0 | 1.240 |
-| Whole ALU | 37.3 | 398.4 | 892.7 (mean) | 1.339 |
+| Whole ALU | 37.3 | 398.3 | 914.7 (mixed modes) | 1.372 |
 
 ## Team
 
